@@ -1,21 +1,85 @@
 
 import React, { useState } from "react";
-import { FiDownload, FiPrinter } from "react-icons/fi";
+import { FiDownload } from "react-icons/fi";
 import { exportTableToPDF } from "../../utils/pdfGenerator";
 import Pagination from "../common/Pagination";
+import SortDropdown from "../common/SortDropdown";
+import {
+  sortRecords,
+  getAvailableSortFields,
+} from "../../utils/sortUtils";
 
-export default function AdvanceBalanceTable({ balances = [], loading }) {
+const money = (value) =>
+  Number(value || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+const UtilisationBar = ({ percent = 0 }) => {
+  const value = Math.min(
+    100,
+    Math.max(0, Number(percent) || 0)
+  );
+
+  const color =
+    value >= 90
+      ? "bg-red-500"
+      : value >= 70
+        ? "bg-orange-500"
+        : "bg-green-500";
+
+  return (
+    <div className="flex items-center gap-3 min-w-0">
+      <div className="flex-1 min-w-0 bg-gray-200 rounded-full h-2 overflow-hidden">
+        <div
+          className={`h-full rounded-full ${color}`}
+          style={{ width: `${value}%` }}
+        />
+      </div>
+      <span className="text-xs font-bold text-gray-500 shrink-0">
+        {percent}%
+      </span>
+    </div>
+  );
+};
+
+export default function AdvanceBalanceTable({
+  balances = [],
+  loading,
+}) {
   const [currentPage, setCurrentPage] = useState(1);
+  const [sortBy, setSortBy] = useState("high");
   const itemsPerPage = 10;
 
-  const totalPages = Math.ceil(balances.length / itemsPerPage);
+  const sortingConfig = {
+    nameKeys: ["customer_name"],
+    dateKeys: ["last_tx"],
+    amountKeys: ["balance"],
+    idKeys: ["customer_id"],
+  };
+
+  const availableSort = getAvailableSortFields(
+    balances,
+    sortingConfig
+  );
+
+  const sortedBalances = sortRecords(
+    balances,
+    sortBy,
+    sortingConfig
+  );
+
+  const totalPages = Math.ceil(
+    sortedBalances.length / itemsPerPage
+  );
+
   const startIndex = (currentPage - 1) * itemsPerPage;
-  const currentBalances = balances.slice(
+
+  const currentBalances = sortedBalances.slice(
     startIndex,
     startIndex + itemsPerPage
   );
 
-  // Existing PDF function - unchanged
   const handleDownloadPDF = () => {
     const headers = [
       "CUSTOMER",
@@ -26,13 +90,13 @@ export default function AdvanceBalanceTable({ balances = [], loading }) {
       "LAST TRANSACTION",
     ];
 
-    const data = balances.map(row => [
+    const data = sortedBalances.map((row) => [
       row.customer_name,
-      `Rs. ${row.received.toLocaleString()}`,
-      `Rs. ${row.consumed.toLocaleString()}`,
-      `Rs. ${row.balance.toLocaleString()}`,
+      `Rs. ${money(row.received)}`,
+      `Rs. ${money(row.consumed)}`,
+      `Rs. ${money(row.balance)}`,
       `${row.percent}%`,
-      row.last_tx
+      row.last_tx || "—",
     ]);
 
     exportTableToPDF(
@@ -47,25 +111,32 @@ export default function AdvanceBalanceTable({ balances = [], loading }) {
     <div className="w-full min-w-0 max-w-full bg-white border border-[#00000026] rounded-xl overflow-hidden mt-6">
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center p-4 sm:p-5 lg:p-6 border-b border-[#00000026] gap-3 sm:gap-4">
-        <h2 className="text-lg sm:text-xl font-bold text-[#4B5EAA] break-words">
-          Advance Balance Details
-        </h2>
+      <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center p-4 sm:p-5 lg:p-6 border-b gap-4">
+        <div>
+          <h2 className="text-lg sm:text-xl font-bold text-[#4B5EAA]">
+            Advance Balance Details
+          </h2>
 
-        <div className="flex flex-wrap gap-3 w-full sm:w-auto">
-          {/* Existing Print button - remains commented out */}
-          {/*
-          <button
-            onClick={() => window.print()}
-            className="flex items-center gap-2 bg-[#4B5EAA] text-white px-4 py-2 rounded-lg font-semibold hover:bg-[#3d4f92] transition cursor-pointer"
-          >
-            <FiPrinter /> Print
-          </button>
-          */}
+          <p className="text-xs text-gray-500 mt-1">
+            {balances.length} customers
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <SortDropdown
+            value={sortBy}
+            onChange={(value) => {
+              setSortBy(value);
+              setCurrentPage(1);
+            }}
+            allowDate={availableSort.allowDate}
+            allowAmount={availableSort.allowAmount}
+          />
 
           <button
+            type="button"
             onClick={handleDownloadPDF}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 bg-red-100 text-red-500 px-4 py-2 rounded-lg font-semibold hover:bg-red-200 transition cursor-pointer"
+            className="flex items-center justify-center gap-2 bg-red-100 text-red-500 px-4 py-2.5 rounded-lg font-semibold hover:bg-red-200"
           >
             <FiDownload />
             PDF
@@ -73,104 +144,76 @@ export default function AdvanceBalanceTable({ balances = [], loading }) {
         </div>
       </div>
 
-      {/* MOBILE AND TABLET VIEW */}
+      {/* Mobile and Tablet */}
       <div className="block xl:hidden w-full min-w-0 p-3 sm:p-4">
-
         {loading ? (
-          <div className="py-10 text-center text-gray-500 text-sm">
+          <div className="py-10 text-center text-gray-500">
             Loading balances...
           </div>
-        ) : balances.length === 0 ? (
-          <div className="py-10 text-center text-gray-500 text-sm">
+        ) : sortedBalances.length === 0 ? (
+          <div className="py-10 text-center text-gray-500">
             No balance records found.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 w-full">
-            {currentBalances.map((row, idx) => (
+          <div className="grid grid-cols-1 gap-3">
+            {currentBalances.map((row, index) => (
               <div
-                key={idx}
-                className="w-full min-w-0 bg-white border border-gray-200 rounded-xl p-4 sm:p-5 hover:bg-gray-50 transition"
+                key={row.customer_id ?? index}
+                className="border border-gray-200 rounded-xl p-4 sm:p-5 bg-white"
               >
-
-                {/* Customer and Balance */}
-                <div className="flex flex-col min-[400px]:flex-row min-[400px]:justify-between gap-3 border-b border-gray-100 pb-4 mb-4">
-
+                <div className="flex flex-wrap justify-between gap-3 pb-4 mb-4 border-b">
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-gray-400 uppercase mb-1">
+                    <p className="text-xs uppercase text-gray-400 font-semibold">
                       Customer
                     </p>
-                    <p className="font-medium text-[#4B5EAA] break-words">
+                    <p className="font-semibold text-[#4B5EAA] break-words">
                       {row.customer_name}
                     </p>
                   </div>
 
-                  <div className="min-w-0 min-[400px]:text-right">
-                    <p className="text-xs font-semibold text-gray-400 uppercase mb-1">
+                  <div>
+                    <p className="text-xs uppercase text-gray-400 font-semibold">
                       Balance
                     </p>
-                    <p className="font-bold text-green-500 break-all">
-                      ₹ {row.balance.toLocaleString()}
+                    <p className="font-bold text-green-600">
+                      ₹ {money(row.balance)}
                     </p>
                   </div>
                 </div>
 
-                {/* Advance Details */}
                 <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-4">
-
-                  {/* Advance Received */}
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-gray-400 uppercase mb-2">
+                  <div>
+                    <p className="text-xs font-semibold text-gray-400 uppercase">
                       Advance Received
                     </p>
-                    <p className="font-bold text-gray-900 break-all">
-                      ₹ {row.received.toLocaleString()}
+                    <p className="font-bold text-gray-900">
+                      ₹ {money(row.received)}
                     </p>
                   </div>
 
-                  {/* Consumed */}
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-gray-400 uppercase mb-2">
+                  <div>
+                    <p className="text-xs font-semibold text-gray-400 uppercase">
                       Consumed
                     </p>
-                    <span className="inline-flex max-w-full bg-gray-200 text-gray-700 font-bold px-3 py-1 rounded-full text-xs break-all">
-                      ₹ {row.consumed.toLocaleString()}
-                    </span>
+                    <p className="font-bold text-gray-700">
+                      ₹ {money(row.consumed)}
+                    </p>
                   </div>
 
-                  {/* Last Transaction */}
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-gray-400 uppercase mb-2">
+                  <div>
+                    <p className="text-xs font-semibold text-gray-400 uppercase">
                       Last Transaction
                     </p>
-                    <p className="font-bold text-gray-900 break-words">
-                      {row.last_tx}
+                    <p className="font-medium text-gray-900 break-words">
+                      {row.last_tx || "—"}
                     </p>
                   </div>
 
-                  {/* Utilisation */}
-                  <div className="min-w-0">
+                  <div>
                     <p className="text-xs font-semibold text-gray-400 uppercase mb-2">
-                      Utilisation %
+                      Utilisation
                     </p>
-                    <div className="flex items-center gap-3 w-full">
-                      <div className="flex-1 min-w-0 bg-gray-200 rounded-full h-2 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            row.percent >= 90
-                              ? "bg-red-500"
-                              : row.percent >= 70
-                                ? "bg-orange-500"
-                                : "bg-green-500"
-                          }`}
-                          style={{
-                            width: `${Math.min(row.percent, 100)}%`,
-                          }}
-                        />
-                      </div>
-                      <span className="text-xs font-bold text-gray-400 shrink-0">
-                        {row.percent}%
-                      </span>
-                    </div>
+                    <UtilisationBar percent={row.percent} />
                   </div>
                 </div>
               </div>
@@ -179,100 +222,80 @@ export default function AdvanceBalanceTable({ balances = [], loading }) {
         )}
       </div>
 
-      {/* DESKTOP VIEW - ORIGINAL TABLE */}
+      {/* Desktop */}
       <div className="hidden xl:block w-full min-w-0">
         <table className="w-full table-fixed text-left text-sm text-gray-600">
-          <thead className="bg-[#F8F9FB] text-xs uppercase text-gray-400 font-bold border-b border-[#00000026]">
+          <thead className="bg-[#F8F9FB] text-xs uppercase text-gray-400 font-bold border-b">
             <tr>
-              <th className="px-3 2xl:px-6 py-4 w-[18%]">
-                CUSTOMER
+              <th className="px-3 py-4 w-[18%]">
+                Customer
               </th>
-              <th className="px-3 2xl:px-6 py-4 w-[17%]">
-                ADVANCE RECEIVED
+              <th className="px-3 py-4 w-[17%]">
+                Advance Received
               </th>
-              <th className="px-3 2xl:px-6 py-4 w-[15%]">
-                CONSUMED
+              <th className="px-3 py-4 w-[15%]">
+                Consumed
               </th>
-              <th className="px-3 2xl:px-6 py-4 w-[15%]">
-                BALANCE
+              <th className="px-3 py-4 w-[15%]">
+                Balance
               </th>
-              <th className="px-3 2xl:px-6 py-4 w-[20%]">
-                UTILISATION %
+              <th className="px-3 py-4 w-[20%]">
+                Utilisation %
               </th>
-              <th className="px-3 2xl:px-6 py-4 w-[15%]">
-                LAST TRANSACTION
+              <th className="px-3 py-4 w-[15%]">
+                Last Transaction
               </th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-[#00000026]">
+          <tbody className="divide-y divide-gray-200">
             {loading ? (
               <tr>
                 <td
-                  colSpan="6"
-                  className="px-6 py-8 text-center text-gray-500"
+                  colSpan={6}
+                  className="px-6 py-8 text-center"
                 >
                   Loading balances...
                 </td>
               </tr>
-            ) : balances.length === 0 ? (
+            ) : sortedBalances.length === 0 ? (
               <tr>
                 <td
-                  colSpan="6"
-                  className="px-6 py-8 text-center text-gray-500"
+                  colSpan={6}
+                  className="px-6 py-8 text-center"
                 >
                   No balance records found.
                 </td>
               </tr>
             ) : (
-              currentBalances.map((row, idx) => (
-                <tr key={idx} className="hover:bg-gray-50">
-
-                  <td className="px-3 2xl:px-6 py-4 font-medium text-[#4B5EAA] break-words">
+              currentBalances.map((row, index) => (
+                <tr
+                  key={row.customer_id ?? index}
+                  className="hover:bg-gray-50"
+                >
+                  <td className="px-3 py-5 font-medium text-[#4B5EAA] break-words">
                     {row.customer_name}
                   </td>
 
-                  <td className="px-3 2xl:px-6 py-4 font-bold text-gray-900 break-all">
-                    ₹ {row.received.toLocaleString()}
+                  <td className="px-3 py-5 font-bold text-gray-900">
+                    ₹ {money(row.received)}
                   </td>
 
-                  <td className="px-3 2xl:px-6 py-4">
-                    <span className="inline-flex max-w-full bg-gray-200 text-gray-700 font-bold px-3 py-1 rounded-full text-xs break-all">
-                      ₹ {row.consumed.toLocaleString()}
-                    </span>
+                  <td className="px-3 py-5 font-semibold text-gray-700">
+                    ₹ {money(row.consumed)}
                   </td>
 
-                  <td className="px-3 2xl:px-6 py-4 font-bold text-green-500 break-all">
-                    ₹ {row.balance.toLocaleString()}
+                  <td className="px-3 py-5 font-bold text-green-600">
+                    ₹ {money(row.balance)}
                   </td>
 
-                  <td className="px-3 2xl:px-6 py-4">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex-1 min-w-0 bg-gray-200 rounded-full h-2 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            row.percent >= 90
-                              ? "bg-red-500"
-                              : row.percent >= 70
-                                ? "bg-orange-500"
-                                : "bg-green-500"
-                          }`}
-                          style={{
-                            width: `${Math.min(row.percent, 100)}%`,
-                          }}
-                        />
-                      </div>
-
-                      <span className="text-xs font-bold text-gray-400 shrink-0">
-                        {row.percent}%
-                      </span>
-                    </div>
+                  <td className="px-3 py-5">
+                    <UtilisationBar percent={row.percent} />
                   </td>
 
-                  <td className="px-3 2xl:px-6 py-4 font-bold text-gray-900 break-words">
-                    {row.last_tx}
+                  <td className="px-3 py-5 font-medium text-gray-900 break-words">
+                    {row.last_tx || "—"}
                   </td>
-
                 </tr>
               ))
             )}
@@ -280,9 +303,8 @@ export default function AdvanceBalanceTable({ balances = [], loading }) {
         </table>
       </div>
 
-      {/* Existing Pagination */}
-      {!loading && balances.length > 0 && (
-        <div className="w-full min-w-0 max-w-full px-2 sm:px-4 py-3 border-t border-gray-100">
+      {!loading && sortedBalances.length > 0 && (
+        <div className="px-3 py-3 border-t">
           <Pagination
             currentPage={currentPage}
             totalPages={totalPages}

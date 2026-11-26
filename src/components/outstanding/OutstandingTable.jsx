@@ -1,8 +1,28 @@
 
 import React, { useState } from "react";
+import {
+  FaMoneyBillWave,
+  FaFilePdf,
+} from "react-icons/fa";
+import {
+  FiChevronDown,
+  FiChevronUp,
+} from "react-icons/fi";
+
 import RecordPaymentModal from "../invoice/RecordPaymentModal";
-import { FaMoneyBillWave } from "react-icons/fa";
+import CustomerPaymentModal from "./CustomerPaymentModal";
+import SortDropdown from "../common/SortDropdown";
+import {
+  sortRecords,
+  getAvailableSortFields,
+} from "../../utils/sortUtils";
 import { BASE_URL } from "../../services/api";
+
+const money = (value) =>
+  `₹${Number(value || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 
 const badge = {
   Overdue: "bg-red-100 text-red-600",
@@ -11,198 +31,321 @@ const badge = {
 };
 
 function OutstandingTable({
-  invoices = [],
+  customers = [],
   loading = false,
   onPaymentSuccess,
 }) {
-  const [openModal, setOpenModal] = useState(false);
-  const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [sortBy, setSortBy] = useState("newest");
+  const [expandedCustomer, setExpandedCustomer] =
+    useState(null);
+  const [selectedCustomer, setSelectedCustomer] =
+    useState(null);
+  const [selectedInvoice, setSelectedInvoice] =
+    useState(null);
+  const [openCustomerModal, setOpenCustomerModal] =
+    useState(false);
+  const [openInvoiceModal, setOpenInvoiceModal] =
+    useState(false);
+
+  const sortingConfig = {
+    nameKeys: ["customer"],
+    dateKeys: ["latest_order_date"],
+    amountKeys: ["total_outstanding"],
+    idKeys: ["customer_id"],
+  };
+
+  const preparedCustomers = customers.map((customer) => {
+    const dates = (customer.invoices || [])
+      .map((invoice) => invoice.delivery_date)
+      .filter(Boolean)
+      .sort();
+
+    return {
+      ...customer,
+      latest_order_date: dates.at(-1) || null,
+    };
+  });
+
+  const availableSort = getAvailableSortFields(
+    preparedCustomers,
+    sortingConfig
+  );
+
+  const sortedCustomers = sortRecords(
+    preparedCustomers,
+    sortBy,
+    sortingConfig
+  );
+
+  const openCustomerPayment = (customer) => {
+    setSelectedCustomer(customer);
+    setOpenCustomerModal(true);
+  };
+
+  const openInvoicePayment = (invoice) => {
+    setSelectedInvoice(invoice);
+    setOpenInvoiceModal(true);
+  };
 
   return (
     <>
-      <div className="w-full min-w-0 max-w-full bg-white rounded-2xl border border-[#00000026] overflow-hidden">
+      <div className="w-full min-w-0 bg-white border border-[#00000026] rounded-2xl overflow-hidden">
 
-        {/* HEADER */}
-        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 sm:gap-4 p-4 sm:p-5 lg:p-6 border-b border-[#00000026]">
-          <h2 className="text-lg sm:text-xl font-semibold text-gray-900 break-words">
-            Outstanding Payment Details
-          </h2>
+        {/* Header */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 p-4 sm:p-6 border-b">
+          <div>
+            <h2 className="text-lg sm:text-xl font-semibold">
+              Outstanding Payment Details
+            </h2>
+            <p className="text-xs sm:text-sm text-gray-500 mt-1">
+              Customer-wise pending invoice summary
+            </p>
+          </div>
 
-          <button
-            onClick={() =>
-              window.open(
-                `${BASE_URL}/accounts/outstanding/pdf/`,
-                "_blank"
-              )
-            }
-            className="w-full sm:w-auto shrink-0 bg-red-100 text-red-500 px-4 py-2 rounded-lg font-semibold hover:bg-red-200 transition-colors cursor-pointer"
-          >
-            PDF
-          </button>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <SortDropdown
+              value={sortBy}
+              onChange={setSortBy}
+              allowDate={availableSort.allowDate}
+              allowAmount={availableSort.allowAmount}
+            />
+
+            <button
+              type="button"
+              onClick={() =>
+                window.open(
+                  `${BASE_URL}/accounts/outstanding/pdf/?sort_by=${encodeURIComponent(
+                    sortBy
+                  )}`,
+                  "_blank"
+                )
+              }
+              className="flex items-center justify-center gap-2 bg-red-100 text-red-500 px-4 py-2 rounded-lg font-semibold hover:bg-red-200"
+            >
+              <FaFilePdf />
+              PDF
+            </button>
+          </div>
         </div>
 
-        {/* RESPONSIVE TABLE */}
-        <div className="w-full min-w-0">
-          <table className="block w-full text-sm lg:table lg:table-auto">
+        {loading ? (
+          <div className="py-10 text-center text-gray-500">
+            Loading outstanding customers...
+          </div>
+        ) : sortedCustomers.length === 0 ? (
+          <div className="py-10 text-center text-gray-500">
+            No outstanding payments found.
+          </div>
+        ) : (
+          <div className="divide-y divide-gray-200">
+            {/* Desktop headings */}
+            <div className="hidden lg:grid grid-cols-12 gap-3 px-5 py-4 bg-gray-50 text-xs font-bold uppercase text-gray-500">
+              <div className="col-span-4">
+                Customer
+              </div>
+              <div className="col-span-2 text-center">
+                Pending Invoices
+              </div>
+              <div className="col-span-3">
+                Total Outstanding
+              </div>
+              <div className="col-span-3 text-center">
+                Action
+              </div>
+            </div>
 
-            {/* DESKTOP HEADER */}
-            <thead className="hidden lg:table-header-group bg-gray-50 text-gray-500">
-              <tr>
-                <th className="p-5 text-left font-bold uppercase tracking-wider text-xs">
-                  Invoice No
-                </th>
-                <th className="p-4 text-left font-bold uppercase tracking-wider text-xs">
-                  Customer
-                </th>
-                <th className="p-4 text-left font-bold uppercase tracking-wider text-xs">
-                  Outstanding
-                </th>
-                <th className="p-4 text-left font-bold uppercase tracking-wider text-xs">
-                  Due Date
-                </th>
-                <th className="p-4 text-left font-bold uppercase tracking-wider text-xs">
-                  Status
-                </th>
-                <th className="p-5 text-center font-bold uppercase tracking-wider text-xs">
-                  Action
-                </th>
-              </tr>
-            </thead>
+            {sortedCustomers.map((customer) => {
+              const expanded =
+                expandedCustomer === customer.customer_id;
 
-            <tbody className="block lg:table-row-group">
-              {loading ? (
-                <tr className="block lg:table-row">
-                  <td
-                    colSpan="6"
-                    className="block lg:table-cell p-5 text-center text-gray-500"
-                  >
-                    Loading outstanding invoices...
-                  </td>
-                </tr>
-              ) : invoices.length === 0 ? (
-                <tr className="block lg:table-row">
-                  <td
-                    colSpan="6"
-                    className="block lg:table-cell p-5 text-center text-gray-500"
-                  >
-                    No outstanding invoices.
-                  </td>
-                </tr>
-              ) : (
-                invoices.map((row, index) => (
-                  <tr
-                    key={index}
-                    className="
-                      grid grid-cols-2 sm:grid-cols-3
-                      gap-x-4 gap-y-4
-                      p-4 sm:p-5
-                      mx-3 my-3
-                      border border-gray-200 rounded-xl
-                      bg-white shadow-sm
-                      hover:bg-gray-50 transition-colors
+              const invoices = sortRecords(
+                customer.invoices || [],
+                sortBy,
+                {
+                  nameKeys: ["id"],
+                  dateKeys: ["delivery_date"],
+                  amountKeys: ["balance"],
+                  idKeys: ["invoice_id"],
+                }
+              );
 
-                      lg:table-row
-                      lg:mx-0 lg:my-0 lg:p-0
-                      lg:border-0 lg:border-t lg:border-[#00000026]
-                      lg:rounded-none lg:shadow-none
-                    "
-                  >
+              return (
+                <div
+                  key={customer.customer_id}
+                  className="w-full min-w-0"
+                >
+                  {/* Customer Row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4 items-center p-4 sm:p-5 hover:bg-gray-50">
 
-                    {/* INVOICE NUMBER */}
-                    <td className="col-span-2 sm:col-span-3 min-w-0 lg:table-cell lg:p-5 font-bold text-[#4B5EAA]">
-                      <span className="block text-[11px] font-semibold uppercase text-gray-400 mb-1 lg:hidden">
-                        Invoice No
+                    <div className="lg:col-span-4 min-w-0">
+                      <p className="font-bold text-gray-900 break-words">
+                        {customer.customer}
+                      </p>
+
+                      <p className="text-xs text-gray-500 mt-1 break-words">
+                        {customer.company || ""}
+                      </p>
+                    </div>
+
+                    <div className="lg:col-span-2 lg:text-center">
+                      <p className="text-xs text-gray-400 lg:hidden mb-1">
+                        Pending Invoices
+                      </p>
+
+                      <span className="inline-flex rounded-full bg-yellow-50 text-yellow-800 px-3 py-1 text-sm font-semibold">
+                        {customer.invoice_count}
                       </span>
+                    </div>
 
-                      <span className="block break-words">
-                        {row.id}
-                      </span>
-                    </td>
+                    <div className="lg:col-span-3">
+                      <p className="text-xs text-gray-400 lg:hidden mb-1">
+                        Total Outstanding
+                      </p>
 
-                    {/* CUSTOMER */}
-                    <td className="col-span-2 sm:col-span-1 min-w-0 lg:table-cell lg:p-4 font-semibold text-gray-900">
-                      <span className="block text-[11px] font-semibold uppercase text-gray-400 mb-1 lg:hidden">
-                        Customer
-                      </span>
+                      <p className="font-bold text-red-600 text-base break-all">
+                        {money(customer.total_outstanding)}
+                      </p>
+                    </div>
 
-                      <span className="block break-words">
-                        {row.customer}
-                      </span>
-                    </td>
-
-                    {/* OUTSTANDING */}
-                    <td className="min-w-0 lg:table-cell lg:p-4 font-black text-red-600">
-                      <span className="block text-[11px] font-semibold uppercase text-gray-400 mb-1 lg:hidden">
-                        Outstanding
-                      </span>
-
-                      <span className="block break-words">
-                        ₹
-                        {row.balance.toLocaleString(undefined, {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
-                      </span>
-                    </td>
-
-                    {/* DUE DATE */}
-                    <td className="min-w-0 lg:table-cell lg:p-4 font-medium text-gray-600">
-                      <span className="block text-[11px] font-semibold uppercase text-gray-400 mb-1 lg:hidden">
-                        Due Date
-                      </span>
-
-                      <span className="block break-words">
-                        {row.due_date}
-                      </span>
-                    </td>
-
-                    {/* STATUS */}
-                    <td className="min-w-0 lg:table-cell lg:p-4">
-                      <span className="block text-[11px] font-semibold uppercase text-gray-400 mb-2 lg:hidden">
-                        Status
-                      </span>
-
-                      <span
-                        className={`inline-flex items-center max-w-full px-3 py-1 rounded-full text-xs font-bold ${
-                          badge[row.status] || badge.Unpaid
-                        }`}
+                    <div className="lg:col-span-3 flex flex-wrap gap-2 lg:justify-center">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedCustomer(
+                            expanded
+                              ? null
+                              : customer.customer_id
+                          )
+                        }
+                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-50 text-indigo-700 px-3 py-2 text-sm font-semibold hover:bg-indigo-100"
                       >
-                        {row.status}
-                      </span>
-                    </td>
+                        {expanded ? (
+                          <FiChevronUp />
+                        ) : (
+                          <FiChevronDown />
+                        )}
 
-                    {/* PAY ACTION */}
-                    <td className="col-span-2 sm:col-span-3 min-w-0 pt-3 border-t border-gray-100 lg:table-cell lg:p-5 lg:border-0 lg:text-center">
-                      <div className="flex items-center justify-between lg:justify-center gap-3">
-                        <span className="text-[11px] font-semibold uppercase text-gray-400 lg:hidden">
-                          Action
-                        </span>
+                        {expanded
+                          ? "Hide Details"
+                          : "View Details"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openCustomerPayment(customer)
+                        }
+                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-green-600 text-white px-4 py-2 text-sm font-semibold hover:bg-green-700"
+                      >
+                        <FaMoneyBillWave />
+                        Pay
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Expanded Invoice Details */}
+                  {expanded && (
+                    <div className="bg-gray-50 border-t border-gray-200 p-3 sm:p-5">
+                      <h3 className="font-semibold text-gray-800 mb-4">
+                        Pending invoices — {customer.customer}
+                      </h3>
+
+                      <div className="space-y-3">
+                        {invoices.map((invoice) => (
+                          <div
+                            key={invoice.invoice_id}
+                            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white border border-gray-200 rounded-xl p-4"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-bold text-[#4B5EAA]">
+                                {invoice.id}
+                              </p>
+
+                              <p className="text-sm text-gray-500 mt-1">
+                                Due: {invoice.due_date}
+                              </p>
+
+                              <span
+                                className={`inline-block mt-2 rounded-full px-3 py-1 text-xs font-bold ${
+                                  badge[invoice.status] ||
+                                  badge.Unpaid
+                                }`}
+                              >
+                                {invoice.status}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap sm:items-center gap-3 sm:gap-5">
+                              <div>
+                                <p className="text-xs text-gray-400">
+                                  Balance
+                                </p>
+
+                                <p className="font-bold text-red-600">
+                                  {money(invoice.balance)}
+                                </p>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openInvoicePayment(invoice)
+                                }
+                                className="bg-green-50 text-green-700 hover:bg-green-100 px-4 py-2 rounded-lg text-sm font-semibold"
+                              >
+                                Pay Invoice
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-4 pt-4 border-t">
+                        <p className="font-bold">
+                          Customer Total:{" "}
+                          <span className="text-red-600">
+                            {money(customer.total_outstanding)}
+                          </span>
+                        </p>
 
                         <button
-                          onClick={() => {
-                            setSelectedInvoice(row);
-                            setOpenModal(true);
-                          }}
-                          className="bg-green-600 text-white px-4 py-2 rounded-lg flex items-center justify-center gap-2 cursor-pointer hover:bg-green-700 text-sm font-bold transition-colors shadow-sm"
+                          type="button"
+                          onClick={() =>
+                            openCustomerPayment(customer)
+                          }
+                          className="bg-green-600 hover:bg-green-700 text-white rounded-lg px-5 py-3 font-semibold text-sm"
                         >
-                          <FaMoneyBillWave />
-                          Pay
+                          Pay Customer Outstanding
                         </button>
                       </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* EXISTING RECORD PAYMENT MODAL */}
+      {/* Customer-wise Payment Modal */}
+      <CustomerPaymentModal
+        open={openCustomerModal}
+        customer={selectedCustomer}
+        onClose={() => {
+          setOpenCustomerModal(false);
+          setSelectedCustomer(null);
+        }}
+        onSuccess={onPaymentSuccess}
+      />
+
+      {/* Existing Individual Invoice Payment Modal */}
       <RecordPaymentModal
-        open={openModal}
-        onClose={() => setOpenModal(false)}
+        open={openInvoiceModal}
         invoice={selectedInvoice}
+        onClose={() => {
+          setOpenInvoiceModal(false);
+          setSelectedInvoice(null);
+        }}
         onSuccess={onPaymentSuccess}
       />
     </>

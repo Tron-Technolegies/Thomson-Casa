@@ -1,270 +1,242 @@
 
-import { useState } from "react";
-import { FaPlus, FaFilePdf } from "react-icons/fa";
-import RecordAdvanceModal from "./RecordAdvanceModal";
-import { BASE_URL } from "../../services/api";
+import React, { useState } from "react";
+import { FiDownload } from "react-icons/fi";
+import { FaMoneyBillWave, FaUniversity } from "react-icons/fa";
+import { BiMoney } from "react-icons/bi";
 
-function AdvanceTable({
+import { exportTableToPDF } from "../../utils/pdfGenerator";
+import Pagination from "../common/Pagination";
+import SortDropdown from "../common/SortDropdown";
+
+import {
+  sortRecords,
+  getAvailableSortFields,
+} from "../../utils/sortUtils";
+
+const getMethodIcon = (method) => {
+  switch (method) {
+    case "Bank Transfer":
+      return (
+        <FaUniversity className="text-gray-500 mr-2" />
+      );
+
+    case "Cheque":
+      return (
+        <FiDownload className="text-gray-500 mr-2" />
+      );
+
+    case "UPI":
+      return (
+        <span className="font-bold text-gray-500 mr-2">
+          $
+        </span>
+      );
+
+    default:
+      return (
+        <FaMoneyBillWave className="text-gray-500 mr-2" />
+      );
+  }
+};
+
+export default function AdvanceTable({
   advances = [],
-  loading = false,
-  onSuccess,
+  loading,
+  onRecordAdvance,
 }) {
-  const [openModal, setOpenModal] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [sortBy, setSortBy] = useState("newest");
+
+  const itemsPerPage = 10;
+
+  const sortingConfig = {
+    nameKeys: ["customer"],
+    dateKeys: ["date"],
+    amountKeys: ["amount"],
+    idKeys: ["id"],
+  };
+
+  const availableSort = getAvailableSortFields(
+    advances,
+    sortingConfig
+  );
+
+  const sortedAdvances = sortRecords(
+    advances,
+    sortBy,
+    sortingConfig
+  );
+
+  const totalPages = Math.ceil(
+    sortedAdvances.length / itemsPerPage
+  );
+
+  const startIndex =
+    (currentPage - 1) * itemsPerPage;
+
+  const currentAdvances = sortedAdvances.slice(
+    startIndex,
+    startIndex + itemsPerPage
+  );
+
+  const handleDownloadPDF = () => {
+    const headers = [
+      "ID",
+      "CUSTOMER",
+      "AMOUNT",
+      "PAYMENT METHOD",
+      "REFERENCE",
+      "DATE",
+      "NOTE",
+    ];
+
+    const data = sortedAdvances.map((row) => [
+      row.id,
+      row.customer,
+      `Rs. ${row.amount}`,
+      row.payment_method,
+      row.reference_no,
+      row.date,
+      row.note,
+    ]);
+
+    exportTableToPDF(
+      "Advance Records",
+      headers,
+      data,
+      "Advance_Records.pdf"
+    );
+  };
 
   return (
-    <>
-      <div className="w-full min-w-0 max-w-full bg-white rounded-2xl border border-[#00000026] overflow-hidden">
+    <div className="w-full min-w-0 bg-white border border-[#00000026] rounded-xl overflow-hidden mt-6">
 
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-4 sm:p-5 border-b border-[#00000026]">
-          <h2 className="font-semibold text-lg text-gray-800">
-            Records
-          </h2>
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4 p-4 sm:p-6 border-b border-[#00000026]">
+        <h2 className="text-xl font-bold text-[#4B5EAA]">
+          Records
+        </h2>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => setOpenModal(true)}
-              className="flex-1 sm:flex-none min-w-0 bg-indigo-700 hover:bg-indigo-800 text-white px-3 sm:px-4 py-2 rounded-lg flex cursor-pointer items-center justify-center gap-2 font-medium transition text-sm sm:text-base"
-            >
-              <FaPlus size={12} className="shrink-0" />
-              <span>Record Advance</span>
-            </button>
+        <div className="flex flex-col sm:flex-row flex-wrap sm:items-center gap-3">
+          <SortDropdown
+            value={sortBy}
+            onChange={(value) => {
+              setSortBy(value);
+              setCurrentPage(1);
+            }}
+            allowDate={availableSort.allowDate}
+            allowAmount={availableSort.allowAmount}
+          />
 
-            <button
-              type="button"
-              onClick={() =>
-                window.open(
-                  `${BASE_URL}/accounts/advances/pdf/`,
-                  "_blank"
-                )
-              }
-              className="shrink-0 flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-red-50 text-red-600 border border-red-100 hover:bg-red-100 transition cursor-pointer"
-            >
-              <FaFilePdf size={12} />
-              PDF
-            </button>
-          </div>
-        </div>
+          <button
+            onClick={onRecordAdvance}
+            className="flex items-center justify-center gap-2 bg-[#4B5EAA] text-white px-4 py-2 rounded-lg font-semibold hover:bg-[#3d4f92] transition cursor-pointer"
+          >
+            <BiMoney size={20} />
+            Record Advance
+          </button>
 
-        {/* MOBILE AND TABLET VIEW */}
-        <div className="block xl:hidden w-full min-w-0 p-3 sm:p-4">
-
-          {loading ? (
-            <div className="w-full py-10 text-center text-gray-500 text-sm">
-              Loading advances...
-            </div>
-          ) : advances.length === 0 ? (
-            <div className="w-full py-10 text-center text-gray-500 text-sm">
-              No advances recorded.
-            </div>
-          ) : (
-            <div className="w-full grid grid-cols-1 gap-3">
-              {advances.map((row) => (
-                <div
-                  key={row.id}
-                  className="w-full min-w-0 border border-gray-200 rounded-xl bg-white p-4 sm:p-5 hover:bg-gray-50 transition"
-                >
-
-                  {/* ID and Amount */}
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-3 mb-4">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs text-gray-400 font-semibold mb-1">
-                        ID
-                      </p>
-
-                      <p className="font-bold text-blue-600 break-all">
-                        {row.id}
-                      </p>
-                    </div>
-
-                    <div className="min-w-0 text-right">
-                      <p className="text-xs text-gray-400 font-semibold mb-1">
-                        Amount
-                      </p>
-
-                      <p className="font-bold text-green-600 break-all">
-                        ₹
-                        {row.amount.toLocaleString(undefined, {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Remaining details */}
-                  <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-4">
-
-                    {/* Customer */}
-                    <div className="min-w-0">
-                      <p className="text-xs text-gray-400 font-semibold mb-1">
-                        Customer
-                      </p>
-
-                      <p className="font-semibold text-gray-800 break-words">
-                        {row.customer}
-                      </p>
-                    </div>
-
-                    {/* Payment Method */}
-                    <div className="min-w-0">
-                      <p className="text-xs text-gray-400 font-semibold mb-1">
-                        Payment Method
-                      </p>
-
-                      <p className="text-gray-600 font-medium break-words">
-                        {row.payment_method}
-                      </p>
-                    </div>
-
-                    {/* Reference */}
-                    <div className="min-w-0">
-                      <p className="text-xs text-gray-400 font-semibold mb-1">
-                        Reference
-                      </p>
-
-                      <p className="text-gray-500 text-sm break-all">
-                        {row.reference_no || "-"}
-                      </p>
-                    </div>
-
-                    {/* Date */}
-                    <div className="min-w-0">
-                      <p className="text-xs text-gray-400 font-semibold mb-1">
-                        Date
-                      </p>
-
-                      <p className="text-gray-600 text-sm break-words">
-                        {row.date}
-                      </p>
-                    </div>
-
-                    {/* Note */}
-                    <div className="min-w-0 min-[420px]:col-span-2 md:col-span-2">
-                      <p className="text-xs text-gray-400 font-semibold mb-1">
-                        Note
-                      </p>
-
-                      <p className="text-gray-500 text-sm break-words whitespace-pre-wrap">
-                        {row.note || "-"}
-                      </p>
-                    </div>
-                  </div>
-
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* DESKTOP TABLE - SAME ORIGINAL UI */}
-        <div className="hidden xl:block w-full min-w-0">
-          <table className="w-full table-fixed text-sm">
-            <thead className="bg-gray-50">
-              <tr className="text-left text-gray-500">
-                <th className="p-3 2xl:p-4 font-semibold uppercase tracking-wider text-xs w-[12%]">
-                  ID
-                </th>
-
-                <th className="p-3 2xl:p-4 font-semibold uppercase tracking-wider text-xs w-[17%]">
-                  Customer
-                </th>
-
-                <th className="p-3 2xl:p-4 font-semibold uppercase tracking-wider text-xs w-[13%]">
-                  Amount
-                </th>
-
-                <th className="p-3 2xl:p-4 font-semibold uppercase tracking-wider text-xs w-[17%]">
-                  Payment Method
-                </th>
-
-                <th className="p-3 2xl:p-4 font-semibold uppercase tracking-wider text-xs w-[15%]">
-                  Reference
-                </th>
-
-                <th className="p-3 2xl:p-4 font-semibold uppercase tracking-wider text-xs w-[12%]">
-                  Date
-                </th>
-
-                <th className="p-3 2xl:p-4 font-semibold uppercase tracking-wider text-xs w-[14%]">
-                  Note
-                </th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td
-                    colSpan="7"
-                    className="text-center py-8 text-gray-500"
-                  >
-                    Loading advances...
-                  </td>
-                </tr>
-              ) : advances.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan="7"
-                    className="text-center py-8 text-gray-500"
-                  >
-                    No advances recorded.
-                  </td>
-                </tr>
-              ) : (
-                advances.map((row) => (
-                  <tr
-                    key={row.id}
-                    className="border-t border-[#00000026] hover:bg-gray-50 transition"
-                  >
-                    <td className="p-3 2xl:p-4 font-bold text-blue-600 break-all">
-                      {row.id}
-                    </td>
-
-                    <td className="p-3 2xl:p-4 font-semibold text-gray-800 break-words">
-                      {row.customer}
-                    </td>
-
-                    <td className="p-3 2xl:p-4 font-bold text-green-600 break-all">
-                      ₹
-                      {row.amount.toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                    </td>
-
-                    <td className="p-3 2xl:p-4 text-gray-600 font-medium break-words">
-                      {row.payment_method}
-                    </td>
-
-                    <td className="p-3 2xl:p-4 text-gray-500 break-all">
-                      {row.reference_no || "-"}
-                    </td>
-
-                    <td className="p-3 2xl:p-4 text-gray-600 break-words">
-                      {row.date}
-                    </td>
-
-                    <td className="p-3 2xl:p-4 text-gray-500 break-words whitespace-pre-wrap">
-                      {row.note || "-"}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+          <button
+            onClick={handleDownloadPDF}
+            className="flex items-center justify-center gap-2 bg-red-100 text-red-500 px-4 py-2 rounded-lg font-semibold hover:bg-red-200 transition cursor-pointer"
+          >
+            <FiDownload />
+            PDF
+          </button>
         </div>
       </div>
 
-      {/* Record Advance Modal */}
-      <RecordAdvanceModal
-        open={openModal}
-        onClose={() => setOpenModal(false)}
-        onSuccess={onSuccess}
-      />
-    </>
+      {/* Table */}
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm text-gray-600">
+          <thead className="bg-[#F8F9FB] text-xs uppercase text-gray-400 font-bold border-b border-[#00000026]">
+            <tr>
+              <th className="px-6 py-4">ID</th>
+              <th className="px-6 py-4">Customer</th>
+              <th className="px-6 py-4 text-right">
+                Amount (₹)
+              </th>
+              <th className="px-6 py-4">
+                Payment Method
+              </th>
+              <th className="px-6 py-4">
+                Reference
+              </th>
+              <th className="px-6 py-4">Date</th>
+              <th className="px-6 py-4">Note</th>
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-[#00000026]">
+            {loading ? (
+              <tr>
+                <td
+                  colSpan={7}
+                  className="px-6 py-4 text-center text-gray-500"
+                >
+                  Loading advances...
+                </td>
+              </tr>
+            ) : advances.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={7}
+                  className="px-6 py-4 text-center text-gray-500"
+                >
+                  No advances recorded yet.
+                </td>
+              </tr>
+            ) : (
+              currentAdvances.map((row, idx) => (
+                <tr
+                  key={row.id ?? idx}
+                  className="hover:bg-gray-50"
+                >
+                  <td className="px-6 py-4 font-medium text-gray-900">
+                    {row.id}
+                  </td>
+
+                  <td className="px-6 py-4 font-medium text-gray-900">
+                    {row.customer}
+                  </td>
+
+                  <td className="px-6 py-4 font-bold text-gray-900 text-right">
+                    ₹ {row.amount}
+                  </td>
+
+                  <td className="px-6 py-4">
+                    <div className="flex items-center bg-gray-100 px-3 py-1.5 rounded-lg w-fit text-sm font-semibold">
+                      {getMethodIcon(row.payment_method)}
+                      {row.payment_method}
+                    </div>
+                  </td>
+
+                  <td className="px-6 py-4">
+                    {row.reference_no}
+                  </td>
+
+                  <td className="px-6 py-4">
+                    {row.date}
+                  </td>
+
+                  <td className="px-6 py-4">
+                    {row.note}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Existing Pagination */}
+      {!loading && advances.length > 0 && (
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+        />
+      )}
+    </div>
   );
 }
-
-export default AdvanceTable;

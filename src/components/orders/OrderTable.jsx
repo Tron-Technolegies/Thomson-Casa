@@ -2,15 +2,11 @@
 import React, { useState } from "react";
 import { FiEdit2, FiTrash2 } from "react-icons/fi";
 import Pagination from "../common/Pagination";
-
-const tabs = [
-  "All",
-  "Pending",
-  "Cutting",
-  "Ready",
-  "Delivered",
-  "Cancelled",
-];
+import SortDropdown from "../common/SortDropdown";
+import {
+  sortRecords,
+  getAvailableSortFields,
+} from "../../utils/sortUtils";
 
 const getStatusStyle = (status) => {
   switch (status) {
@@ -40,17 +36,39 @@ export default function OrderTable({
   onDelete,
 }) {
   const [currentPage, setCurrentPage] = useState(1);
+  const [sortBy, setSortBy] = useState("newest");
   const itemsPerPage = 10;
 
-  const totalPages = Math.ceil(orders.length / itemsPerPage);
+  const sortingConfig = {
+    nameKeys: ["customer"],
+    dateKeys: ["created_at", "delivery_date"],
+    amountKeys: [],
+    idKeys: ["id"],
+  };
+
+  const availableSort = getAvailableSortFields(
+    orders,
+    sortingConfig
+  );
+
+  const sortedOrders = sortRecords(
+    orders,
+    sortBy,
+    sortingConfig
+  );
+
+  const totalPages = Math.ceil(
+    sortedOrders.length / itemsPerPage
+  );
+
   const startIndex = (currentPage - 1) * itemsPerPage;
-  const currentOrders = orders.slice(
+  const currentOrders = sortedOrders.slice(
     startIndex,
     startIndex + itemsPerPage
   );
 
-  const getDisplayItems = (order) => {
-    return order.items && order.items.length > 0
+  const getDisplayItems = (order) =>
+    order.items && order.items.length > 0
       ? order.items
       : [
           {
@@ -58,64 +76,78 @@ export default function OrderTable({
             weight: order.weight,
           },
         ];
-  };
 
-  const getChickenTypes = (items) => {
-    const types = [
-      ...new Set(items.map((i) => i.chicken_type)),
+  const getChickenTypes = (items) =>
+    [
+      ...new Set(
+        items.map((item) => item.chicken_type).filter(Boolean)
+      ),
     ].join(" + ");
 
-    return items.length > 1 ? types : types;
-  };
-
-  const getTotalWeight = (items) => {
-    return items.reduce(
+  const getTotalWeight = (items) =>
+    items.reduce(
       (sum, item) => sum + Number(item.weight || 0),
       0
     );
+
+  const formatDate = (value) => {
+    if (!value) return "—";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? String(value)
+      : date.toLocaleDateString("en-IN");
   };
 
   return (
     <div className="w-full min-w-0 max-w-full">
-      <div className="bg-white border border-[#00000026] rounded-xl overflow-hidden w-full min-w-0">
+      <div className="bg-white border border-[#00000026] rounded-xl overflow-hidden">
 
+        {/* Sorting */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 border-b border-gray-200">
+          <div>
+            <h2 className="font-semibold text-gray-800">
+              Order Records
+            </h2>
+            <p className="text-xs text-gray-500 mt-1">
+              {orders.length} orders
+            </p>
+          </div>
+
+          <SortDropdown
+            value={sortBy}
+            onChange={(value) => {
+              setSortBy(value);
+              setCurrentPage(1);
+            }}
+            allowDate={availableSort.allowDate}
+            allowAmount={false}
+          />
+        </div>
+
+        {/* Responsive Table */}
         <table className="block w-full text-left text-sm text-gray-600 lg:table lg:table-auto">
-
-          {/* DESKTOP TABLE HEADER */}
-          <thead className="hidden lg:table-header-group bg-[#F8F9FB] text-xs uppercase text-gray-400 font-bold border-b border-[#00000026]">
+          <thead className="hidden lg:table-header-group bg-[#F8F9FB] text-xs uppercase text-gray-400 font-bold border-b">
             <tr>
-              <th className="px-3 xl:px-6 py-4">
-                ORDER NO
-              </th>
-              <th className="px-3 xl:px-6 py-4">
-                CUSTOMER
-              </th>
-              <th className="px-3 xl:px-6 py-4">
-                DATE
-              </th>
-              <th className="px-3 xl:px-6 py-4">
-                DELIVERY
-              </th>
-              <th className="px-3 xl:px-6 py-4">
-                CHICKEN TYPE
-              </th>
-              <th className="px-3 xl:px-6 py-4">
-                WEIGHT
+              <th className="px-3 xl:px-6 py-4">Order No</th>
+              <th className="px-3 xl:px-6 py-4">Customer</th>
+              <th className="px-3 xl:px-6 py-4">Date</th>
+              <th className="px-3 xl:px-6 py-4">Delivery</th>
+              <th className="px-3 xl:px-6 py-4">Chicken Type</th>
+              <th className="px-3 xl:px-6 py-4">Weight</th>
+              <th className="px-3 xl:px-6 py-4 text-center">
+                Status
               </th>
               <th className="px-3 xl:px-6 py-4 text-center">
-                STATUS
-              </th>
-              <th className="px-3 xl:px-6 py-4 text-center">
-                ACTION
+                Action
               </th>
             </tr>
           </thead>
 
-          <tbody className="block lg:table-row-group lg:divide-y lg:divide-[#00000026]">
+          <tbody className="block lg:table-row-group lg:divide-y lg:divide-gray-200">
             {loading ? (
               <tr className="block lg:table-row">
                 <td
-                  colSpan="8"
+                  colSpan={8}
                   className="block lg:table-cell px-6 py-8 text-center text-gray-500"
                 >
                   Loading orders...
@@ -124,7 +156,7 @@ export default function OrderTable({
             ) : orders.length === 0 ? (
               <tr className="block lg:table-row">
                 <td
-                  colSpan="8"
+                  colSpan={8}
                   className="block lg:table-cell px-6 py-8 text-center text-gray-500"
                 >
                   No orders found.
@@ -139,149 +171,56 @@ export default function OrderTable({
                 return (
                   <tr
                     key={order.id}
-                    className="
-                      grid grid-cols-2 sm:grid-cols-3
-                      gap-x-4 gap-y-4
-                      p-4 sm:p-5
-                      mx-3 my-3
-                      bg-white
-                      border border-gray-200
-                      rounded-xl shadow-sm
-                      hover:bg-gray-50
-                      transition-colors
-
-                      lg:table-row
-                      lg:m-0 lg:p-0
-                      lg:border-0
-                      lg:rounded-none
-                      lg:shadow-none
-                    "
+                    className="grid grid-cols-2 sm:grid-cols-3 gap-4 p-4 sm:p-5 mx-2 my-3 border border-gray-200 rounded-xl bg-white hover:bg-gray-50 lg:table-row lg:m-0 lg:p-0 lg:border-0 lg:rounded-none"
                   >
-
-                    {/* ORDER NUMBER */}
-                    <td
-                      className="
-                        col-span-2 sm:col-span-3
-                        min-w-0
-                        lg:table-cell
-                        lg:px-3 xl:px-6 lg:py-4
-                        font-medium text-gray-900
-                      "
-                    >
-                      <span className="block text-[11px] font-semibold uppercase text-gray-400 mb-1 lg:hidden">
+                    <td className="col-span-2 sm:col-span-1 min-w-0 lg:table-cell lg:px-3 xl:lg:px-6 lg:py-5 font-bold text-[#4B5EAA]">
+                      <span className="block text-xs text-gray-400 lg:hidden">
                         Order No
                       </span>
-
-                      <span className="block font-semibold lg:font-medium break-words">
-                        {order.order_number}
-                      </span>
+                      {order.order_number}
                     </td>
 
-                    {/* CUSTOMER */}
-                    <td
-                      className="
-                        col-span-2 sm:col-span-1
-                        min-w-0
-                        lg:table-cell
-                        lg:px-3 xl:px-6 lg:py-4
-                        font-medium text-gray-900
-                      "
-                    >
-                      <span className="block text-[11px] font-semibold uppercase text-gray-400 mb-1 lg:hidden">
+                    <td className="col-span-2 sm:col-span-1 min-w-0 lg:table-cell lg:px-3 lg:py-5 font-medium text-gray-900 break-words">
+                      <span className="block text-xs text-gray-400 lg:hidden">
                         Customer
                       </span>
-
-                      <span className="block break-words">
-                        {order.customer}
-                      </span>
+                      {order.customer}
                     </td>
 
-                    {/* ORDER DATE */}
-                    <td
-                      className="
-                        min-w-0
-                        lg:table-cell
-                        lg:px-3 xl:px-6 lg:py-4
-                      "
-                    >
-                      <span className="block text-[11px] font-semibold uppercase text-gray-400 mb-1 lg:hidden">
+                    <td className="min-w-0 lg:table-cell lg:px-3 lg:py-5">
+                      <span className="block text-xs text-gray-400 lg:hidden">
                         Date
                       </span>
-
-                      <span className="block break-words lg:whitespace-nowrap">
-                        {new Date(order.created_at).toLocaleDateString()}
-                      </span>
+                      {formatDate(order.created_at)}
                     </td>
 
-                    {/* DELIVERY DATE */}
-                    <td
-                      className="
-                        min-w-0
-                        lg:table-cell
-                        lg:px-3 xl:px-6 lg:py-4
-                      "
-                    >
-                      <span className="block text-[11px] font-semibold uppercase text-gray-400 mb-1 lg:hidden">
+                    <td className="min-w-0 lg:table-cell lg:px-3 lg:py-5">
+                      <span className="block text-xs text-gray-400 lg:hidden">
                         Delivery
                       </span>
-
-                      <span className="block break-words lg:whitespace-nowrap">
-                        {new Date(order.delivery_date).toLocaleDateString()}
-                      </span>
+                      {formatDate(order.delivery_date)}
                     </td>
 
-                    {/* CHICKEN TYPE */}
-                    <td
-                      className="
-                        col-span-2 sm:col-span-1
-                        min-w-0
-                        lg:table-cell
-                        lg:px-3 xl:px-6 lg:py-4
-                        font-medium text-gray-900
-                      "
-                    >
-                      <span className="block text-[11px] font-semibold uppercase text-gray-400 mb-1 lg:hidden">
+                    <td className="col-span-2 sm:col-span-1 min-w-0 lg:table-cell lg:px-3 lg:py-5 break-words">
+                      <span className="block text-xs text-gray-400 lg:hidden">
                         Chicken Type
                       </span>
-
-                      <span className="block break-words">
-                        {types}
-                      </span>
+                      {types || "—"}
                     </td>
 
-                    {/* WEIGHT */}
-                    <td
-                      className="
-                        min-w-0
-                        lg:table-cell
-                        lg:px-3 xl:px-6 lg:py-4
-                        font-medium text-gray-900
-                      "
-                    >
-                      <span className="block text-[11px] font-semibold uppercase text-gray-400 mb-1 lg:hidden">
+                    <td className="min-w-0 lg:table-cell lg:px-3 lg:py-5 font-semibold">
+                      <span className="block text-xs text-gray-400 lg:hidden">
                         Weight
                       </span>
-
-                      <span className="block">
-                        {totalWeight} Kg
-                      </span>
+                      {totalWeight.toFixed(2)} Kg
                     </td>
 
-                    {/* STATUS */}
-                    <td
-                      className="
-                        min-w-0
-                        lg:table-cell
-                        lg:px-3 xl:px-6 lg:py-4
-                        lg:text-center
-                      "
-                    >
-                      <span className="block text-[11px] font-semibold uppercase text-gray-400 mb-2 lg:hidden">
+                    <td className="min-w-0 lg:table-cell lg:px-3 lg:py-5 lg:text-center">
+                      <span className="block text-xs text-gray-400 lg:hidden">
                         Status
                       </span>
-
                       <span
-                        className={`inline-flex items-center max-w-full px-3 py-1 rounded-full text-xs font-bold ${getStatusStyle(
+                        className={`inline-flex px-3 py-1 rounded-full text-xs font-bold ${getStatusStyle(
                           order.status
                         )}`}
                       >
@@ -289,50 +228,27 @@ export default function OrderTable({
                       </span>
                     </td>
 
-                    {/* ACTIONS */}
-                    <td
-                      className="
-                        col-span-2 sm:col-span-3
-                        min-w-0
-                        pt-3 border-t border-gray-100
-                        lg:table-cell
-                        lg:px-3 xl:px-6 lg:py-4
-                        lg:border-0
-                        lg:text-center
-                      "
-                    >
-                      <div className="flex items-center justify-between lg:justify-center gap-3">
+                    <td className="col-span-2 sm:col-span-1 lg:table-cell lg:px-3 lg:py-5">
+                      <div className="flex items-center gap-3 lg:justify-center">
+                        <button
+                          type="button"
+                          onClick={() => onEdit?.(order)}
+                          className="p-2 text-gray-600 hover:text-[#4B5EAA] hover:bg-blue-50 rounded-lg"
+                          aria-label="Edit order"
+                        >
+                          <FiEdit2 size={18} />
+                        </button>
 
-                        <span className="text-[11px] font-semibold uppercase text-gray-400 lg:hidden">
-                          Actions
-                        </span>
-
-                        <div className="flex items-center justify-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onEdit && onEdit(order)
-                            }
-                            className="p-2 text-gray-600 hover:text-[#4B5EAA] hover:bg-blue-50 rounded-lg transition"
-                            aria-label="Edit order"
-                          >
-                            <FiEdit2 size={18} />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onDelete && onDelete(order)
-                            }
-                            className="p-2 text-gray-600 hover:text-red-500 hover:bg-red-50 rounded-lg transition"
-                            aria-label="Delete order"
-                          >
-                            <FiTrash2 size={18} />
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onDelete?.(order)}
+                          className="p-2 text-gray-600 hover:text-red-500 hover:bg-red-50 rounded-lg"
+                          aria-label="Delete order"
+                        >
+                          <FiTrash2 size={18} />
+                        </button>
                       </div>
                     </td>
-
                   </tr>
                 );
               })
@@ -340,9 +256,8 @@ export default function OrderTable({
           </tbody>
         </table>
 
-        {/* EXISTING PAGINATION */}
-        {!loading && orders.length > 0 && (
-          <div className="w-full min-w-0 max-w-full px-2 sm:px-4 py-3 border-t border-gray-100">
+        {!loading && sortedOrders.length > 0 && (
+          <div className="px-3 py-3 border-t border-gray-100">
             <Pagination
               currentPage={currentPage}
               totalPages={totalPages}
