@@ -98,11 +98,11 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
       >
         {/* Logo */}
 
-        <div className="flex items-center justify-between px-6 h-24 border-b border-[#00000026]">
-          <div>
-            <h2 className="text-2xl font-bold text-[#465C8F]">Thomson Casa</h2>
+        <div className="relaive flex items-center justify-center px-6 h-24 border-b border-[#00000026]">
+          <div className="flex flex-col items-center text-center">
+            <h2 className="text-xl sm:text-2xl font-bold text-[#465C8F] whitespace-nowrap">Thomson</h2>
 
-            <p className="text-[#979797] text-sm">Supply ERP</p>
+            <p className="text-[#979797] text-xs sm:text-sm">Account</p>
           </div>
 
           <button className="lg:hidden" onClick={() => setSidebarOpen(false)}>

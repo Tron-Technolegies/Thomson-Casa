@@ -28,7 +28,7 @@ export const exportTableToPDF = (title, headers, data, filename = "report.pdf") 
     startY: 35,
     theme: 'grid',
     styles: { fontSize: 8 },
-    headStyles: { fillColor: [70, 92, 143] }, // Matches Thomson Casa primary color (#465C8F)
+    headStyles: { fillColor: [70, 92, 143] }, // Matches Thomson primary color (#465C8F)
   });
   
   doc.save(filename);
