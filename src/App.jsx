@@ -5,7 +5,7 @@ import { AuthProvider } from "./context/AuthContext";
 
 import ProtectedRoute from "./components/layout/ProtectedRoute";
 import Login from "./pages/Login";
-
+import Reports from "./pages/Reports";
 import Layout from "./components/layout/Layout";
 import Dashboard from "./pages/Dashboard";
 import Customers from "./pages/Customers";
@@ -41,6 +41,8 @@ export default function App() {
               <Route path="outstanding-payment" element={<OutstandingPayment />} />
               <Route path="record-advance" element={<RecordAdvance />} />
               <Route path="sales-report" element={<SalesReport />} />
+              <Route path="reports" element={<Reports />} />
+
             </Route>
           </Route>
         </Routes>

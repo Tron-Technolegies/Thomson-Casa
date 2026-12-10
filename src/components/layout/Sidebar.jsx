@@ -34,6 +34,11 @@ const menus = [
     icon: <FiShoppingCart size={22} />,
     path: "/orders",
   },
+    {
+    name: "Reports",
+    icon: <FiFileText size={22} />,
+    path: "/reports",
+  },
   {
     name: "Sales Report",
     icon: <FiFileText size={22} />,

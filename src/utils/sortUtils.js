@@ -266,3 +266,43 @@ export const getAvailableSortFields = (
     allowAmount: hasAmount,
   };
 };
+
+
+export const parseSortDate = (value) => {
+  if (!value) return 0;
+
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime())
+      ? 0
+      : value.getTime();
+  }
+
+  const text = String(value).trim();
+
+  // ISO date or ISO datetime
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) {
+    const parsed = Date.parse(text);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+
+  // DD-MM-YYYY and DD/MM/YYYY
+  const match = text.match(
+    /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/
+  );
+
+  if (match) {
+    const [, day, month, year] = match;
+
+    const parsed = new Date(
+      Number(year),
+      Number(month) - 1,
+      Number(day)
+    );
+
+    return parsed.getTime();
+  }
+
+  const parsed = Date.parse(text);
+
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
